@@ -1,0 +1,13 @@
+diff --git a/src/node-opus.cc b/src/node-opus.cc
+index 59c9e5553e1f320f32a78da843c0644dbfc031b6..98d1311916a728f9ad1a1471907ef7761ac2bada 100644
+--- a/src/node-opus.cc
++++ b/src/node-opus.cc
+@@ -69,7 +69,7 @@ OpusEncoder::~OpusEncoder() {
+ 	this->encoder = nullptr;
+ 	this->decoder = nullptr;
+ 
+-	if (this->outPcm) delete this->outPcm;
++	if (this->outPcm) delete[] this->outPcm;
+ 	this->outPcm = nullptr;
+ }
+ 

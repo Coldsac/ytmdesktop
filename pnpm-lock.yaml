@@ -163,6 +163,7 @@ settings:
   excludeLinksFromLockfile: false
 
 patchedDependencies:
+  '@discordjs/opus@0.10.0': 91956d9f248df5476e9f84640bac1051b6cbf93ec48c6d2cbf1075861dde4fd2
   electron-installer-redhat: 8e5f761088a557264ef657be7a56fe1b54d9b188351a65f5dff26f3df397b8fe
 
 importers:
@@ -171,10 +172,10 @@ importers:
     dependencies:
       '@discordjs/opus':
         specifier: ^0.10.0
-        version: 0.10.0
+        version: 0.10.0(patch_hash=91956d9f248df5476e9f84640bac1051b6cbf93ec48c6d2cbf1075861dde4fd2)
       '@discordjs/voice':
         specifier: ^0.19.2
-        version: 0.19.2(@discordjs/opus@0.10.0)(@emnapi/core@1.11.3)(@emnapi/runtime@1.11.3)
+        version: 0.19.2(@discordjs/opus@0.10.0(patch_hash=91956d9f248df5476e9f84640bac1051b6cbf93ec48c6d2cbf1075861dde4fd2))(@emnapi/core@1.11.3)(@emnapi/runtime@1.11.3)
       '@fastify/cors':
         specifier: ^11.3.1
         version: 11.3.1
@@ -263,9 +264,6 @@ importers:
       '@electron/fuses':
         specifier: ^2.1.3
         version: 2.1.3
-      '@electron/rebuild':
-        specifier: 4.2.1
-        version: 4.2.1
       '@types/electron-squirrel-startup':
         specifier: ^1.0.2
         version: 1.0.2
@@ -2685,7 +2683,7 @@ snapshots:
       - encoding
       - supports-color
 
-  '@discordjs/opus@0.10.0':
+  '@discordjs/opus@0.10.0(patch_hash=91956d9f248df5476e9f84640bac1051b6cbf93ec48c6d2cbf1075861dde4fd2)':
     dependencies:
       '@discordjs/node-pre-gyp': 0.4.5
       node-addon-api: 8.9.2
@@ -2709,12 +2707,12 @@ snapshots:
     dependencies:
       discord-api-types: 0.38.58
 
-  '@discordjs/voice@0.19.2(@discordjs/opus@0.10.0)(@emnapi/core@1.11.3)(@emnapi/runtime@1.11.3)':
+  '@discordjs/voice@0.19.2(@discordjs/opus@0.10.0(patch_hash=91956d9f248df5476e9f84640bac1051b6cbf93ec48c6d2cbf1075861dde4fd2))(@emnapi/core@1.11.3)(@emnapi/runtime@1.11.3)':
     dependencies:
       '@snazzah/davey': 0.1.12(@emnapi/core@1.11.3)(@emnapi/runtime@1.11.3)
       '@types/ws': 8.18.2
       discord-api-types: 0.38.58
-      prism-media: 1.3.5(@discordjs/opus@0.10.0)
+      prism-media: 1.3.5(@discordjs/opus@0.10.0(patch_hash=91956d9f248df5476e9f84640bac1051b6cbf93ec48c6d2cbf1075861dde4fd2))
       tslib: 2.8.1
       ws: 8.22.0
     transitivePeerDependencies:
@@ -4530,9 +4528,9 @@ snapshots:
     dependencies:
       commander: 9.5.0
 
-  prism-media@1.3.5(@discordjs/opus@0.10.0):
+  prism-media@1.3.5(@discordjs/opus@0.10.0(patch_hash=91956d9f248df5476e9f84640bac1051b6cbf93ec48c6d2cbf1075861dde4fd2)):
     optionalDependencies:
-      '@discordjs/opus': 0.10.0
+      '@discordjs/opus': 0.10.0(patch_hash=91956d9f248df5476e9f84640bac1051b6cbf93ec48c6d2cbf1075861dde4fd2)
 
   proc-log@6.1.0: {}
 

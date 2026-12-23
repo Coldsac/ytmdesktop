@@ -199,14 +199,17 @@ const config: ForgeConfig = {
   ],
   hooks: {
     async generateAssets() {
-      const { rebuild } = await import("@electron/rebuild");
-      const electronVersion = JSON.parse(readFileSync(path.join(__dirname, "node_modules/electron/package.json"), "utf8")).version as string;
-      await rebuild({
-        buildPath: __dirname,
-        electronVersion,
-        force: true,
-        buildFromSource: true,
-        onlyModules: ["@discordjs/opus"]
+      const { spawn } = await import("node:child_process");
+      await new Promise<void>((resolve, reject) => {
+        const child = spawn(process.execPath, [path.join(__dirname, "scripts/rebuild-native-opus.mjs")], {
+          cwd: __dirname,
+          stdio: "inherit"
+        });
+        child.on("error", reject);
+        child.on("exit", code => {
+          if (code === 0) resolve();
+          else reject(new Error(`native Opus rebuild failed with exit code ${code}`));
+        });
       });
     },
     async packageAfterCopy(_config, buildPath, _electronVersion, platform, arch) {
