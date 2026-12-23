@@ -748,6 +748,7 @@ export async function addTimedLyrics() {
           lyricElements.push(lyricElement);
         }
         timedLyricsContainer.replaceChildren(...lyricElements);
+        activeLyric = null;
 
         currentTimedLyrics = {
           timedLyrics,
@@ -839,28 +840,33 @@ export async function addTimedLyrics() {
     });
   }
 
-  // This could definitely be optimized far better
+  let activeLyric: Element | null = null;
+
   async function updateLyricLines(progress) {
     const msProgress = progress * 1000;
+    if (activeLyric) {
+      const currentStart = parseInt(activeLyric.getAttribute("data-start-ms")!);
+      const currentEnd = parseInt(activeLyric.getAttribute("data-end-ms")!);
+      if (msProgress >= currentStart && msProgress < currentEnd) return;
+      activeLyric.classList.remove("active");
+      activeLyric = null;
+    }
+
     for (const lyric of timedLyricsContainer.children) {
       const lyricStart = parseInt(lyric.getAttribute("data-start-ms")!);
       const lyricEnd = parseInt(lyric.getAttribute("data-end-ms")!);
+      if (msProgress < lyricStart || msProgress >= lyricEnd) continue;
 
-      if (msProgress >= lyricStart && msProgress < lyricEnd) {
-        if (!lyric.classList.contains("active")) {
-          lyric.classList.add("active");
-          if (!autoScrollPaused && viewingLyricsTab) {
-            autoScrolling = true;
-            try {
-              await smoothScrollToCenter(tabRenderer, lyric, 500);
-            } catch {}
-            autoScrolling = false;
-          }
-        }
-      } else {
-        if (lyric.classList.contains("active"))
-          lyric.classList.remove("active");
+      lyric.classList.add("active");
+      activeLyric = lyric;
+      if (!autoScrollPaused && viewingLyricsTab) {
+        autoScrolling = true;
+        try {
+          await smoothScrollToCenter(tabRenderer, lyric, 500);
+        } catch {}
+        autoScrolling = false;
       }
+      return;
     }
   }
 

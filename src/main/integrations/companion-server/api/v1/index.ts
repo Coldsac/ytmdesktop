@@ -387,6 +387,7 @@ const CompanionServerAPIv1: FastifyPluginCallback<CompanionServerAPIv1Options> =
         webPreferences: {
           sandbox: true,
           contextIsolation: true,
+          spellcheck: false,
           preload: path.join(__dirname, `../preload/windows/authorize-companion/preload.cjs`),
           additionalArguments: [requestId, authData.appName, request.body.code]
         }
@@ -588,6 +589,7 @@ const CompanionServerAPIv1: FastifyPluginCallback<CompanionServerAPIv1Options> =
     fastify.io.of("/api/v1/realtime").emit("state-update", transformPlayerState(state));
   };
   playerStateStore.on("state-changed", stateStoreListener);
+  playerStateStore.on("progress-changed", stateStoreListener);
 
   const createPlaylistObservedListener = (playlist: Playlist) => {
     fastify.io.of("/api/v1/realtime").emit("playlist-created", playlist);
@@ -603,6 +605,7 @@ const CompanionServerAPIv1: FastifyPluginCallback<CompanionServerAPIv1Options> =
     // This should normally close on its own but we'll make sure it's closed out
     fastify.io.close();
     playerStateStore.off("state-changed", stateStoreListener);
+    playerStateStore.off("progress-changed", stateStoreListener);
     playerStateStore.off("playlist-created", createPlaylistObservedListener);
     playerStateStore.off("playlist-deleted", deletePlaylistObservedListener);
   });

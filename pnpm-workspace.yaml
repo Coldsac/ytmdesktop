@@ -1,7 +1,9 @@
 allowBuilds:
+  "@discordjs/opus": true
   electron: true
   electron-winstaller: true
   fastify-socket.io: false
+  sodium-native: true
 
 minimumReleaseAgeStrict: true
 

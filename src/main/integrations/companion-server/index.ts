@@ -219,6 +219,7 @@ export default class CompanionServer extends Integration {
     };
     const playerStateStore = this.getService(PlayerStateStore);
     playerStateStore.on("state-changed", this.stateStoreListener);
+    playerStateStore.on("progress-changed", this.stateStoreListener);
   }
 
   private createMdnsServer() {
@@ -426,6 +427,7 @@ export default class CompanionServer extends Integration {
       this.ipcServer.close();
       if (this.stateStoreListener) {
         playerStateStore.off("state-changed", this.stateStoreListener);
+        playerStateStore.off("progress-changed", this.stateStoreListener);
       }
     }
     if (this.mdns) {

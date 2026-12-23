@@ -159,6 +159,7 @@ export default class YTMViewManager extends EventEmitterService<YTMViewManagerEv
         webPreferences: {
           sandbox: true,
           contextIsolation: true,
+          spellcheck: false,
           partition: app.isPackaged ? "persist:ytmview" : "persist:ytmview-dev",
           preload: path.join(__dirname, `../preload/windows/ytmview/preload.cjs`),
           devTools: !app.isPackaged ? true : configStore.get("developer.enableDevTools"),

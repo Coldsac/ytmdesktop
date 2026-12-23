@@ -180,6 +180,7 @@ export default class DiscordPresence extends Integration {
 
     const playerStateStore = this.getService(PlayerStateStore);
     playerStateStore.on("state-changed", this.stateCallback);
+    playerStateStore.on("progress-changed", this.stateCallback);
   }
 
   public onDisabled(): void {
@@ -195,6 +196,7 @@ export default class DiscordPresence extends Integration {
     if (this.stateCallback) {
       const playerStateStore = this.getService(PlayerStateStore);
       playerStateStore.off("state-changed", this.stateCallback);
+      playerStateStore.off("progress-changed", this.stateCallback);
     }
 
     if (!this.discordClient) return;

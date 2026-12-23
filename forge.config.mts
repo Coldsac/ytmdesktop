@@ -91,7 +91,10 @@ const config: ForgeConfig = {
       unpack: "**/*.{node,dll}"
     }
   },
-  rebuildConfig: {},
+  rebuildConfig: {
+    buildFromSource: true,
+    onlyModules: ["@discordjs/opus"]
+  },
   makers: [
     new MakerSquirrel({
       iconUrl: `https://raw.githubusercontent.com/ytmdesktop/ytmdesktop/137c4e5c175c8c125cbcca9a5312611f80cd3bd9/src/assets/icons/ytmd.ico`
@@ -172,11 +175,6 @@ const config: ForgeConfig = {
           config: "config/vite/preload/ytmview.ts",
           target: "preload"
         },
-        {
-          entry: "src/renderer/windows/discord-voice/preload.ts",
-          config: "config/vite/preload/discord_voice_window.ts",
-          target: "preload"
-        }
       ],
       renderer: [
         {
@@ -200,6 +198,17 @@ const config: ForgeConfig = {
     }),
   ],
   hooks: {
+    async generateAssets() {
+      const { rebuild } = await import("@electron/rebuild");
+      const electronVersion = JSON.parse(readFileSync(path.join(__dirname, "node_modules/electron/package.json"), "utf8")).version as string;
+      await rebuild({
+        buildPath: __dirname,
+        electronVersion,
+        force: true,
+        buildFromSource: true,
+        onlyModules: ["@discordjs/opus"]
+      });
+    },
     async packageAfterCopy(_config, buildPath, _electronVersion, platform, arch) {
       const srcRoot = path.join(__dirname, "node_modules");
       const destRoot = path.join(buildPath, "node_modules");
@@ -229,8 +238,8 @@ const config: ForgeConfig = {
         `@xosms/xosms-${platform}-${arch}${xosmsPlatformSuffix}`,
         "discord.js",
         "@discordjs/voice",
-        "opusscript",
-        "libsodium-wrappers",
+        "@discordjs/opus",
+        "sodium-native",
         "@snazzah/davey",
         daveyPlatform
       ].filter((pkg): pkg is string => pkg !== null);

@@ -143,6 +143,7 @@ app.on("ready", async () => {
       webPreferences: {
         sandbox: true,
         contextIsolation: true,
+        spellcheck: false,
         preload: path.join(__dirname, `../preload/windows/updater/preload.cjs`),
         devTools: !app.isPackaged ? true : configStore.get("developer.enableDevTools")
       }
@@ -244,6 +245,7 @@ app.on("ready", async () => {
         transparent: true,
         sandbox: true,
         contextIsolation: true,
+        spellcheck: false,
         preload: path.join(__dirname, `../preload/windows/main/preload.cjs`),
         devTools: !app.isPackaged ? true : configStore.get("developer.enableDevTools")
       }
@@ -284,6 +286,7 @@ app.on("ready", async () => {
       webPreferences: {
         sandbox: true,
         contextIsolation: true,
+        spellcheck: false,
         preload: path.join(__dirname, `../preload/windows/titlebar/preload.cjs`),
         devTools: !app.isPackaged ? true : configStore.get("developer.enableDevTools"),
         additionalArguments: ["is-main-window"]
@@ -365,6 +368,7 @@ app.on("ready", async () => {
         webPreferences: {
           sandbox: true,
           contextIsolation: true,
+          spellcheck: false,
           preload: path.join(__dirname, `../preload/windows/settings/preload.cjs`),
           devTools: !app.isPackaged ? true : configStore.get("developer.enableDevTools")
         }
@@ -412,6 +416,7 @@ app.on("ready", async () => {
         webPreferences: {
           sandbox: true,
           contextIsolation: true,
+          spellcheck: false,
           preload: path.join(__dirname, `../preload/windows/miniplayer/preload.cjs`),
           devTools: !app.isPackaged ? true : configStore.get("developer.enableDevTools")
         }
@@ -657,6 +662,7 @@ app.on("ready", async () => {
         webPreferences: {
           sandbox: true,
           contextIsolation: true,
+          spellcheck: false,
           preload: path.join(__dirname, `../preload/windows/changelog/preload.cjs`),
           devTools: !app.isPackaged ? true : configStore.get("developer.enableDevTools")
         }

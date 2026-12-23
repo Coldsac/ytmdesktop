@@ -208,6 +208,7 @@ function transformVideoType(videoType: string) {
 
 export type PlayerStateStoreEventMap = {
   "state-changed": [PlayerState];
+  "progress-changed": [PlayerState];
   "playlist-created": [{ title: string; id: string }];
   "playlist-deleted": [string];
   "player-signal": [PlayerSignal];
@@ -270,7 +271,7 @@ export default class PlayerStateStore extends EventEmitterService<PlayerStateSto
 
   public updateVideoProgress(progress: number) {
     this.videoProgress = progress;
-    this.stateChanged();
+    this.progressChanged();
   }
 
   public updateVideoState(state: YTMVideoState) {
@@ -367,13 +368,24 @@ export default class PlayerStateStore extends EventEmitterService<PlayerStateSto
     }
   }
 
-  private stateChanged() {
-    const state = this.getState();
-
+  private broadcastMiniplayer(state: PlayerState) {
     const windowManager = this.getDependency(AppWindowManager);
     if (windowManager.hasWindow("Miniplayer")) {
       windowManager.getWindow("Miniplayer").ipcBroadcast("playerStateStore:stateChanged", state);
     }
+  }
+
+  private progressChanged() {
+    const state = this.getState();
+    this.broadcastMiniplayer(state);
+    this.emit("progress-changed", state);
+  }
+
+  private stateChanged() {
+    const state = this.getState();
+    const windowManager = this.getDependency(AppWindowManager);
+
+    this.broadcastMiniplayer(state);
 
     if (state.hasFullMetadata && state.videoDetails) {
       if (windowManager.hasWindow("Main"))

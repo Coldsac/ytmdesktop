@@ -1,4 +1,4 @@
-import { nativeImage } from "electron";
+import { nativeImage, type NativeImage, type ThumbarButton } from "electron";
 import log from "electron-log";
 import { getControlsIconPath } from "../../util";
 import Service from "../service";
@@ -14,6 +14,12 @@ export default class TaskbarManager extends Service {
   public static override readonly dependencies: DependencyConstructor<Service>[] = [ConfigStore, AppWindowManager, ProtectedAPIManager, PlayerStateStore];
 
   private _initialized = false;
+  private lastButtonKey = "";
+  private previousIcon?: NativeImage;
+  private playIcon?: NativeImage;
+  private pauseIcon?: NativeImage;
+  private nextIcon?: NativeImage;
+
   public get initialized() {
     return this._initialized;
   }
@@ -30,11 +36,25 @@ export default class TaskbarManager extends Service {
     const playerStateStore = this.getDependency(PlayerStateStore);
 
     playerStateStore.on("state-changed", () => this.reconcileTaskbar());
+    playerStateStore.on("progress-changed", () => this.reconcileTaskbarProgress());
     configStore.onDidChange("playback", state => this.reconcileTaskbar(state));
 
     this.reconcileTaskbar();
   }
   public override onTerminated(): void {}
+
+  private controlIcons() {
+    this.previousIcon ??= nativeImage.createFromPath(getControlsIconPath("play-previous-button.png"));
+    this.playIcon ??= nativeImage.createFromPath(getControlsIconPath("play-button.png"));
+    this.pauseIcon ??= nativeImage.createFromPath(getControlsIconPath("pause-button.png"));
+    this.nextIcon ??= nativeImage.createFromPath(getControlsIconPath("play-next-button.png"));
+    return {
+      previous: this.previousIcon,
+      play: this.playIcon,
+      pause: this.pauseIcon,
+      next: this.nextIcon
+    };
+  }
 
   public reconcileTaskbar(state?: StoreSchema["playback"]) {
     const windowManager = this.getDependency(AppWindowManager);
@@ -46,60 +66,80 @@ export default class TaskbarManager extends Service {
       const playerState = playerStateStore.getState();
       const hasVideo = !!playerState.videoDetails;
       const isPlaying = playerState.trackState === VideoState.Playing;
+      const buttonKey = `${hasVideo}:${isPlaying}`;
 
-      const taskbarFlags: string[] = [];
-      if (!hasVideo) {
-        taskbarFlags.push("disabled");
-      }
-
-      const protectedApiManager = this.getDependency(ProtectedAPIManager);
-      mainWindow.setThumbarButtons([
-        {
-          tooltip: "Previous",
-          icon: nativeImage.createFromPath(getControlsIconPath("play-previous-button.png")),
-          flags: taskbarFlags,
-          async click() {
-            const remoteControlApi = protectedApiManager.createOrGetAPI("RemoteControl");
-            remoteControlApi.postMessage("execute", "previous");
-          }
-        },
-        {
-          tooltip: "Play/Pause",
-          icon: isPlaying
-            ? nativeImage.createFromPath(getControlsIconPath("pause-button.png"))
-            : nativeImage.createFromPath(getControlsIconPath("play-button.png")),
-          flags: taskbarFlags,
-          async click() {
-            const remoteControlApi = protectedApiManager.createOrGetAPI("RemoteControl");
-            remoteControlApi.postMessage("execute", "playPause");
-          }
-        },
-        {
-          tooltip: "Next",
-          icon: nativeImage.createFromPath(getControlsIconPath("play-next-button.png")),
-          flags: taskbarFlags,
-          async click() {
-            const remoteControlApi = protectedApiManager.createOrGetAPI("RemoteControl");
-            remoteControlApi.postMessage("execute", "next");
-          }
+      if (buttonKey !== this.lastButtonKey) {
+        this.lastButtonKey = buttonKey;
+        const taskbarFlags: ThumbarButton["flags"] = [];
+        if (!hasVideo) {
+          taskbarFlags.push("disabled");
         }
-      ]);
 
-      let progressInTaskbar = false;
-      if (!state) {
-        const configStore = this.getDependency(ConfigStore);
-        progressInTaskbar = configStore.get("playback.progressInTaskbar");
-      } else {
-        progressInTaskbar = state.progressInTaskbar;
+        const icons = this.controlIcons();
+        const protectedApiManager = this.getDependency(ProtectedAPIManager);
+        log.info(`Taskbar thumb buttons rebuilt for ${buttonKey}`);
+        mainWindow.setThumbarButtons([
+          {
+            tooltip: "Previous",
+            icon: icons.previous,
+            flags: taskbarFlags,
+            async click() {
+              const remoteControlApi = protectedApiManager.createOrGetAPI("RemoteControl");
+              remoteControlApi.postMessage("execute", "previous");
+            }
+          },
+          {
+            tooltip: "Play/Pause",
+            icon: isPlaying ? icons.pause : icons.play,
+            flags: taskbarFlags,
+            async click() {
+              const remoteControlApi = protectedApiManager.createOrGetAPI("RemoteControl");
+              remoteControlApi.postMessage("execute", "playPause");
+            }
+          },
+          {
+            tooltip: "Next",
+            icon: icons.next,
+            flags: taskbarFlags,
+            async click() {
+              const remoteControlApi = protectedApiManager.createOrGetAPI("RemoteControl");
+              remoteControlApi.postMessage("execute", "next");
+            }
+          }
+        ]);
       }
 
-      if (progressInTaskbar && playerState.videoDetails) {
-        mainWindow.setProgressBar(hasVideo ? playerState.videoProgress / playerState.videoDetails.durationSeconds : -1, {
-          mode: isPlaying ? "normal" : "paused"
-        });
-      } else {
-        mainWindow.setProgressBar(-1);
-      }
+      this.updateProgressBar(state);
+    }
+  }
+
+  public reconcileTaskbarProgress() {
+    this.updateProgressBar();
+  }
+
+  private updateProgressBar(state?: StoreSchema["playback"]) {
+    const windowManager = this.getDependency(AppWindowManager);
+    if (!windowManager.hasWindow("Main")) return;
+
+    const mainWindow = windowManager.getWindow("Main");
+    const playerState = this.getDependency(PlayerStateStore).getState();
+    const hasVideo = !!playerState.videoDetails;
+    const isPlaying = playerState.trackState === VideoState.Playing;
+
+    let progressInTaskbar = false;
+    if (!state) {
+      const configStore = this.getDependency(ConfigStore);
+      progressInTaskbar = configStore.get("playback.progressInTaskbar");
+    } else {
+      progressInTaskbar = state.progressInTaskbar;
+    }
+
+    if (progressInTaskbar && playerState.videoDetails) {
+      mainWindow.setProgressBar(hasVideo ? playerState.videoProgress / playerState.videoDetails.durationSeconds : -1, {
+        mode: isPlaying ? "normal" : "paused"
+      });
+    } else {
+      mainWindow.setProgressBar(-1);
     }
   }
 }

@@ -435,6 +435,7 @@ function stepLastFMAuth() {
             type="checkbox"
             restart-required
             name="Disable hardware acceleration"
+            description="Leave this off unless the app fails to start or draw. Hardware acceleration stays on for normal playback."
             @change="settingChangedRequiresRestart"
           />
         </div>

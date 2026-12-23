@@ -63,6 +63,7 @@ export default class LastFM extends Integration {
 
     const playerStateStore = this.getService(PlayerStateStore);
     playerStateStore.on("state-changed", this.playerStateFunction);
+    playerStateStore.on("progress-changed", this.playerStateFunction);
     playerStateStore.on("player-signal", this.playerSignalFunction);
 
     ipcMain.on("lastfm:authenticate", async () => {
@@ -88,7 +89,10 @@ export default class LastFM extends Integration {
 
   public onDisabled(): void {
     const playerStateStore = this.getService(PlayerStateStore);
-    if (this.playerStateFunction) playerStateStore.off("state-changed", this.playerStateFunction);
+    if (this.playerStateFunction) {
+      playerStateStore.off("state-changed", this.playerStateFunction);
+      playerStateStore.off("progress-changed", this.playerStateFunction);
+    }
     if (this.playerSignalFunction) playerStateStore.off("player-signal", this.playerSignalFunction);
   }
 

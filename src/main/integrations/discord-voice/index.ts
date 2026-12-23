@@ -31,6 +31,7 @@ type MusicEncoder = {
   encoder?: {
     encoderCTL?: (ctl: number, value: number) => void;
     applyEncoderCTL?: (ctl: number, value: number) => void;
+    getBitrate?: () => number;
   };
 };
 
@@ -61,6 +62,12 @@ function configureMusicEncoder(encoder: MusicEncoder, channelBitrate: number) {
     set(OPUS_SET_DTX, 0);
     set(OPUS_SET_SIGNAL, OPUS_SIGNAL_MUSIC);
     set(OPUS_SET_LSB_DEPTH, 16);
+    const measured = inner.getBitrate?.();
+    if (typeof measured === "number" && measured !== target) {
+      log.warn(`Discord voice encoder bitrate read back as ${measured} instead of ${target}`);
+    } else if (typeof measured === "number") {
+      log.info(`Discord voice encoder configured at ${measured} bps; VBR, fullband, complexity 10, DTX off`);
+    }
   }
 
   if (!bitrateApplied) {
@@ -134,6 +141,7 @@ export default class DiscordVoice extends Integration {
   private playbackBitrate = MIN_MUSIC_BITRATE;
   private droppingPcm = false;
   private outputEnabled = false;
+  private lastPlaybackKey = "";
   private captureHost: WebContents | null = null;
   private cacheTimer: ReturnType<typeof setInterval> | null = null;
   private onCaptureHostLoaded = () => {
@@ -252,9 +260,11 @@ export default class DiscordVoice extends Integration {
 
       const discord = await import("discord.js");
       const voice = await import("@discordjs/voice");
-      await import("opusscript");
-      await import("libsodium-wrappers");
+      await import("@discordjs/opus");
+      await import("sodium-native");
       await import("@snazzah/davey");
+      log.info("Discord voice using native Opus and sodium");
+      log.info(voice.generateDependencyReport());
       if (session !== this.generation) return;
       this.voice = voice;
 
@@ -546,7 +556,11 @@ export default class DiscordVoice extends Integration {
     if (this.resource?.encoder) {
       const channelBitrate = "bitrate" in channel && typeof channel.bitrate === "number" ? channel.bitrate : MIN_MUSIC_BITRATE;
       this.playbackBitrate = configureMusicEncoder(this.resource.encoder, channelBitrate);
+      const measuredBitrate = this.resource.encoder.encoder?.getBitrate?.();
       log.info(`Discord voice encoding music at ${Math.round(this.playbackBitrate / 1000)} kbps`);
+      if (typeof measuredBitrate === "number") {
+        log.info(`Discord voice encoder bitrate read back ${measuredBitrate} bps; complexity 10, fullband, VBR, DTX off`);
+      }
     }
 
     const { ChannelType } = await import("discord.js");
@@ -580,6 +594,9 @@ export default class DiscordVoice extends Integration {
 
   private applyPlayback(state: PlayerState) {
     try {
+      const playbackKey = `${state.trackState}:${state.muted}:${state.adPlaying}:${state.videoDetails?.title ?? ""}`;
+      if (playbackKey === this.lastPlaybackKey) return;
+      this.lastPlaybackKey = playbackKey;
       const output = shouldOutput(state);
       if (output !== this.outputEnabled) this.sendToCaptureHost("discordVoice:setOutput", output);
       this.outputEnabled = output;
@@ -645,6 +662,7 @@ export default class DiscordVoice extends Integration {
   }
 
   private async startCapture() {
+    this.lastPlaybackKey = "";
     this.installDisplayMediaHandler();
     const host = this.captureHostContents();
     if (!host) throw new Error("The main window is not available to capture audio.");
@@ -790,6 +808,7 @@ export default class DiscordVoice extends Integration {
     this.pcmStream = null;
     this.voice = null;
     this.playbackBitrate = MIN_MUSIC_BITRATE;
+    this.lastPlaybackKey = "";
     this.followedUserId = "";
     this.desiredChannelId = null;
     this.startupSettled = false;
