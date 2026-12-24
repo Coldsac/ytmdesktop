@@ -923,6 +923,24 @@ export default class DiscordVoice extends Integration {
     });
   }
 
+  private async startPlayback() {
+    const ytmContents = this.getService(YTMViewManager).getView()?.webContents;
+    if (!ytmContents || ytmContents.isDestroyed()) {
+      this.remoteControl().postMessage("execute", "play");
+      return;
+    }
+
+    // The YouTube Music view uses document-user-activation-required while
+    // continue-where-you-left-off paused is on. MessagePort play is not a gesture.
+    await ytmContents.executeJavaScript(
+      `(() => {
+        const player = document.querySelector("#movie_player");
+        if (player && typeof player.playVideo === "function") player.playVideo();
+      })()`,
+      true
+    );
+  }
+
   private waitForPlaybackStart(videoId: string, timeoutMs: number) {
     const store = this.getService(PlayerStateStore);
     const started = (state: PlayerState) =>
@@ -1063,9 +1081,9 @@ export default class DiscordVoice extends Integration {
         }
       });
       // Navigate loads the watch page. When the player is idle or paused, YouTube Music
-      // cues the track and does not start it until play is requested.
+      // cues the track and waits for a user gesture before playVideo() will start it.
       const title = await this.waitForTrackTitle(videoId, 8_000);
-      remote.postMessage("execute", "play");
+      await this.startPlayback();
       await this.waitForPlaybackStart(videoId, 4_000);
       await this.replyEphemeral(interaction, title ? `Playing ${title}.` : `Playing ${videoId}.`);
     } catch (error) {
