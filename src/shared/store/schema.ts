@@ -39,6 +39,8 @@ export type StoreSchema = {
     discordVoiceBotToken: string | null;
     discordVoiceChannelId: string;
     discordVoiceUserId: string;
+    discordVoiceSongRequestsEnabled: boolean;
+    discordVoiceSongRequestAllowlist: string;
     lastFMEnabled: boolean;
     enhancedMediaServiceEnabled: boolean;
   };

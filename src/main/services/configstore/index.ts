@@ -57,6 +57,8 @@ export default class ConfigStore extends Service {
           discordVoiceBotToken: null,
           discordVoiceChannelId: "",
           discordVoiceUserId: "",
+          discordVoiceSongRequestsEnabled: false,
+          discordVoiceSongRequestAllowlist: "",
           lastFMEnabled: false,
           enhancedMediaServiceEnabled: true
         },
@@ -168,6 +170,12 @@ export default class ConfigStore extends Service {
     }
     if (!this.conf.has("integrations.discordVoiceUserId")) {
       this.conf.set("integrations.discordVoiceUserId", "");
+    }
+    if (!this.conf.has("integrations.discordVoiceSongRequestsEnabled")) {
+      this.conf.set("integrations.discordVoiceSongRequestsEnabled", false);
+    }
+    if (!this.conf.has("integrations.discordVoiceSongRequestAllowlist")) {
+      this.conf.set("integrations.discordVoiceSongRequestAllowlist", "");
     }
 
     if (this.conf.get("general.disableHardwareAcceleration")) {

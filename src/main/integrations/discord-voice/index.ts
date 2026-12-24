@@ -1,6 +1,6 @@
 import { ipcMain, IpcMainEvent, safeStorage, session, shell, type WebContents } from "electron";
 import { PassThrough } from "node:stream";
-import type { Client, Guild, VoiceBasedChannel, VoiceState } from "discord.js";
+import type { ChatInputCommandInteraction, Client, Guild, Interaction, VoiceBasedChannel, VoiceState } from "discord.js";
 import type { AudioPlayer, AudioResource, VoiceConnection } from "@discordjs/voice";
 import log from "electron-log";
 import Integration from "../integration";
@@ -9,8 +9,18 @@ import MemoryStore from "../../services/memorystore";
 import PlayerStateStore from "../../services/playerstatestore";
 import YTMViewManager from "../../services/ytmviewmanager";
 import AppWindowManager from "../../services/windowmanager";
+import ProtectedAPIManager from "../../services/protectedapimanager";
 import { MemoryStoreSchema } from "~shared/store/schema";
 import { PlayerState, VideoState } from "~shared/playerstatestore/types";
+import {
+  SONG_REQUEST_COMMANDS,
+  SongRequestRateLimiter,
+  isSnowflake,
+  isSongRequestAllowed,
+  isSongRequestCommand,
+  parseAllowlist,
+  parseYouTubeVideoId
+} from "./song-request";
 
 const PCM_HIGH_WATER_MARK = 48000 * 2 * 2 * 0.2;
 const MIN_MUSIC_BITRATE = 128_000;
@@ -79,10 +89,6 @@ function configureMusicEncoder(encoder: MusicEncoder, channelBitrate: number) {
     return Math.min(128_000, target);
   }
   return target;
-}
-
-function isSnowflake(value: string) {
-  return /^\d{15,25}$/.test(value);
 }
 
 function decodeBotClientId(token: string): string | null {
@@ -155,6 +161,9 @@ export default class DiscordVoice extends Integration {
   private presenceKey = "";
   private voice: typeof import("@discordjs/voice") | null = null;
   private followedUserId = "";
+  private songRequestLimiter = new SongRequestRateLimiter();
+  private songRequestConfigUnsubscribe: (() => void) | null = null;
+  private lastSongRequestsEnabled = false;
   private desiredChannelId: string | null = null;
   private followAttempt = 0;
   private followChain: Promise<void> = Promise.resolve();
@@ -169,7 +178,12 @@ export default class DiscordVoice extends Integration {
     this.queueFollow(this.generation);
   };
 
+  private onInteraction = (interaction: Interaction) => {
+    void this.handleSongRequest(interaction);
+  };
+
   private onGuildAvailable = (guild: Guild) => {
+    void this.syncGuildSongRequestCommands(guild);
     if (!this.followedUserId || this.desiredChannelId) return;
     const cached = guild.voiceStates.cache.get(this.followedUserId);
     if (cached?.channelId) {
@@ -234,8 +248,8 @@ export default class DiscordVoice extends Integration {
       if (!token) return "missing";
       const clientId = decodeBotClientId(token);
       if (!clientId) return "invalid";
-      // Connect (1 << 20) + Speak (1 << 21). The bot still needs permission to view the channel.
-      await shell.openExternal(`https://discord.com/oauth2/authorize?client_id=${clientId}&permissions=3145728&scope=bot`);
+      // Connect (1 << 20) + Speak (1 << 21). Slash commands need applications.commands; replies stay ephemeral.
+      await shell.openExternal(`https://discord.com/oauth2/authorize?client_id=${clientId}&permissions=3145728&scope=bot%20applications.commands`);
       return "opened";
     });
   }
@@ -326,6 +340,7 @@ export default class DiscordVoice extends Integration {
       client.on("voiceStateUpdate", this.onVoiceState);
       client.on("guildCreate", this.onGuildAvailable);
       client.on("guildAvailable", this.onGuildAvailable);
+      client.on("interactionCreate", this.onInteraction);
       await client.login(token);
       if (session !== this.generation) {
         client.destroy();
@@ -351,6 +366,8 @@ export default class DiscordVoice extends Integration {
       this.startupSettled = true;
       this.syncDesiredChannelFromCache();
       this.queueFollow(session);
+      this.watchSongRequestSettings();
+      await this.syncSongRequestCommands();
     } catch (error) {
       if (session !== this.generation) return;
       const message = redact(error, token);
@@ -797,8 +814,11 @@ export default class DiscordVoice extends Integration {
       this.viewRecreated = null;
     }
 
+    this.unwatchSongRequestSettings();
+    this.songRequestLimiter.clear();
     this.leaveVoice();
     this.player?.stop();
+    this.client?.off("interactionCreate", this.onInteraction);
     this.client?.destroy();
     this.pcmStream?.destroy();
 
@@ -815,6 +835,226 @@ export default class DiscordVoice extends Integration {
     this.voiceRevision++;
     this.followAttempt++;
     this.followChain = Promise.resolve();
+  }
+
+  private songRequestsEnabled() {
+    return this.getService(ConfigStore).get("integrations.discordVoiceSongRequestsEnabled") === true;
+  }
+
+  private watchSongRequestSettings() {
+    this.unwatchSongRequestSettings();
+    this.lastSongRequestsEnabled = this.songRequestsEnabled();
+    this.songRequestConfigUnsubscribe = this.getService(ConfigStore).onDidAnyChange(newState => {
+      const enabled = newState.integrations.discordVoiceSongRequestsEnabled === true;
+      if (enabled === this.lastSongRequestsEnabled) return;
+      this.lastSongRequestsEnabled = enabled;
+      void this.syncSongRequestCommands();
+    });
+  }
+
+  private unwatchSongRequestSettings() {
+    this.songRequestConfigUnsubscribe?.();
+    this.songRequestConfigUnsubscribe = null;
+  }
+
+  private async syncSongRequestCommands() {
+    const client = this.client;
+    if (!client?.isReady()) return;
+    for (const guild of client.guilds.cache.values()) {
+      await this.syncGuildSongRequestCommands(guild);
+    }
+  }
+
+  private async syncGuildSongRequestCommands(guild: Guild) {
+    try {
+      if (this.songRequestsEnabled()) {
+        await guild.commands.set([...SONG_REQUEST_COMMANDS]);
+      } else {
+        await guild.commands.set([]);
+      }
+    } catch (error) {
+      log.warn("Could not update Discord song request commands", redact(error, null));
+    }
+  }
+
+  private remoteControl() {
+    return this.getService(ProtectedAPIManager).createOrGetAPI("RemoteControl");
+  }
+
+  private async replyEphemeral(interaction: ChatInputCommandInteraction, content: string) {
+    if (interaction.deferred || interaction.replied) {
+      await interaction.editReply({ content });
+      return;
+    }
+    await interaction.reply({ content, ephemeral: true });
+  }
+
+  private async requesterSharesVoiceChannel(interaction: ChatInputCommandInteraction) {
+    const guild = interaction.guild;
+    const botChannelId = this.connection?.joinConfig.channelId ?? this.desiredChannelId;
+    if (!guild || !botChannelId) return false;
+    try {
+      const state = await guild.voiceStates.fetch(interaction.user.id);
+      return state.channelId === botChannelId;
+    } catch (error) {
+      if (!isMissingVoiceState(error)) log.warn("Could not look up a guest voice channel", redact(error, null));
+      return false;
+    }
+  }
+
+  private waitForTrackTitle(videoId: string, timeoutMs: number) {
+    const store = this.getService(PlayerStateStore);
+    const current = store.getState().videoDetails;
+    if (current?.id === videoId && current.title) return Promise.resolve(current.title);
+    return new Promise<string | null>(resolve => {
+      const finish = (title: string | null) => {
+        clearTimeout(timer);
+        store.off("state-changed", onState);
+        resolve(title);
+      };
+      const onState = (state: PlayerState) => {
+        if (state.videoDetails?.id === videoId) finish(state.videoDetails.title || null);
+      };
+      const timer = setTimeout(() => {
+        const details = store.getState().videoDetails;
+        finish(details?.id === videoId ? details.title || null : null);
+      }, timeoutMs);
+      store.on("state-changed", onState);
+    });
+  }
+
+  private waitForQueuedTitle(videoId: string, timeoutMs: number) {
+    const store = this.getService(PlayerStateStore);
+    const queuedTitle = () => {
+      const items = store.getState().queue?.items ?? [];
+      const match = items.find(item => item?.videoId === videoId);
+      return match?.title || null;
+    };
+    const existing = queuedTitle();
+    if (existing) return Promise.resolve(existing);
+    return new Promise<string | null>(resolve => {
+      const finish = (title: string | null) => {
+        clearTimeout(timer);
+        store.off("state-changed", onState);
+        resolve(title);
+      };
+      const onState = () => {
+        const title = queuedTitle();
+        if (title) finish(title);
+      };
+      const timer = setTimeout(() => finish(queuedTitle()), timeoutMs);
+      store.on("state-changed", onState);
+    });
+  }
+
+  private waitForTrackChange(previousId: string | undefined, timeoutMs: number) {
+    const store = this.getService(PlayerStateStore);
+    return new Promise<string | null>(resolve => {
+      const finish = (title: string | null) => {
+        clearTimeout(timer);
+        store.off("state-changed", onState);
+        resolve(title);
+      };
+      const onState = (state: PlayerState) => {
+        if (state.videoDetails?.id && state.videoDetails.id !== previousId) {
+          finish(state.videoDetails.title || null);
+        }
+      };
+      const timer = setTimeout(() => finish(store.getState().videoDetails?.title || null), timeoutMs);
+      store.on("state-changed", onState);
+    });
+  }
+
+  private async handleSongRequest(interaction: Interaction) {
+    if (!interaction.isChatInputCommand() || !isSongRequestCommand(interaction.commandName)) return;
+
+    try {
+      if (!this.songRequestsEnabled()) {
+        await this.replyEphemeral(interaction, "Discord song requests are turned off.");
+        return;
+      }
+      if (!interaction.guild) {
+        await this.replyEphemeral(interaction, "Use this command in the server where the bot is streaming.");
+        return;
+      }
+
+      const configStore = this.getService(ConfigStore);
+      const hostId = String(configStore.get("integrations.discordVoiceUserId") ?? "").trim();
+      const extraIds = parseAllowlist(String(configStore.get("integrations.discordVoiceSongRequestAllowlist") ?? ""));
+      if (!isSongRequestAllowed(interaction.user.id, hostId, extraIds)) {
+        await this.replyEphemeral(interaction, "You are not allowed to control playback.");
+        return;
+      }
+
+      if (!this.songRequestLimiter.allow(interaction.user.id)) {
+        await this.replyEphemeral(interaction, "Wait a few seconds before sending another command.");
+        return;
+      }
+
+      const isHost = Boolean(hostId) && interaction.user.id === hostId;
+      if (!isHost && !(await this.requesterSharesVoiceChannel(interaction))) {
+        await this.replyEphemeral(interaction, "Join the same voice channel as the bot to use this command.");
+        return;
+      }
+
+      const ytmViewManager = this.getService(YTMViewManager);
+      if (!ytmViewManager.isInitialized()) {
+        await this.replyEphemeral(interaction, "YouTube Music is not ready yet.");
+        return;
+      }
+
+      await interaction.deferReply({ ephemeral: true });
+      const remote = this.remoteControl();
+
+      if (interaction.commandName === "stop") {
+        remote.postMessage("execute", "pause");
+        await this.replyEphemeral(interaction, "Stopped playback.");
+        return;
+      }
+
+      if (interaction.commandName === "skip") {
+        const previousId = this.getService(PlayerStateStore).getState().videoDetails?.id;
+        remote.postMessage("execute", "next");
+        const title = await this.waitForTrackChange(previousId, 8_000);
+        await this.replyEphemeral(interaction, title ? `Skipped to ${title}.` : "Skipped to the next song.");
+        return;
+      }
+
+      const rawSong = interaction.options.getString("song", true);
+      const videoId = parseYouTubeVideoId(rawSong);
+      if (!videoId) {
+        await this.replyEphemeral(interaction, "Paste a YouTube or YouTube Music URL, or an 11-character video ID.");
+        return;
+      }
+
+      if (interaction.commandName === "queue") {
+        const queueLength = this.getService(PlayerStateStore).getState().queue?.items.length ?? 0;
+        remote.postMessage("execute", "queueAdd", {
+          videoId,
+          index: queueLength
+        });
+        const title = await this.waitForQueuedTitle(videoId, 8_000);
+        await this.replyEphemeral(interaction, title ? `Added ${title} to the queue.` : `Added ${videoId} to the queue.`);
+        return;
+      }
+
+      remote.postMessage("execute", "navigate", {
+        watchEndpoint: {
+          videoId
+        }
+      });
+      const title = await this.waitForTrackTitle(videoId, 8_000);
+      await this.replyEphemeral(interaction, title ? `Playing ${title}.` : `Playing ${videoId}.`);
+    } catch (error) {
+      log.warn("Discord song request failed", redact(error, null));
+      if (interaction.isChatInputCommand()) {
+        try {
+          await this.replyEphemeral(interaction, "That command could not be completed.");
+        } catch {
+          // Discord already closed the interaction.
+        }
+      }
+    }
   }
 
   private setStatus(status: string, detail: string) {

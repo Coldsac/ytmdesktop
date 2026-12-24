@@ -69,6 +69,8 @@ const discordVoiceEnabled = ref<boolean>(integrations.discordVoiceEnabled ?? fal
 const discordVoiceTokenInput = ref<string>("");
 const discordVoiceTokenSaved = ref<boolean>(Boolean(integrations.discordVoiceBotToken));
 const discordVoiceUserId = ref<string>(integrations.discordVoiceUserId ?? "");
+const discordVoiceSongRequestsEnabled = ref<boolean>(integrations.discordVoiceSongRequestsEnabled ?? false);
+const discordVoiceSongRequestAllowlist = ref<string>(integrations.discordVoiceSongRequestAllowlist ?? "");
 const discordVoiceInviteHint = ref<string>("");
 const lastFMEnabled = ref<boolean>(integrations.lastFMEnabled);
 const enhancedMediaServiceEnabled = ref<boolean>(integrations.enhancedMediaServiceEnabled);
@@ -115,6 +117,8 @@ store.onDidAnyChange(async newState => {
   discordVoiceEnabled.value = newState.integrations.discordVoiceEnabled ?? false;
   discordVoiceTokenSaved.value = Boolean(newState.integrations.discordVoiceBotToken);
   discordVoiceUserId.value = newState.integrations.discordVoiceUserId ?? "";
+  discordVoiceSongRequestsEnabled.value = newState.integrations.discordVoiceSongRequestsEnabled ?? false;
+  discordVoiceSongRequestAllowlist.value = newState.integrations.discordVoiceSongRequestAllowlist ?? "";
   lastFMEnabled.value = newState.integrations.lastFMEnabled;
   lastFMSessionKey.value = newState.lastfm.sessionKey;
   scrobblePercent.value = newState.lastfm.scrobblePercent;
@@ -209,6 +213,8 @@ async function settingsChanged() {
   store.set("integrations.discordPresenceEnabled", discordPresenceEnabled.value);
   store.set("integrations.discordVoiceEnabled", discordVoiceEnabled.value);
   store.set("integrations.discordVoiceUserId", discordVoiceUserId.value.trim());
+  store.set("integrations.discordVoiceSongRequestsEnabled", discordVoiceSongRequestsEnabled.value);
+  store.set("integrations.discordVoiceSongRequestAllowlist", discordVoiceSongRequestAllowlist.value);
   store.set("integrations.lastFMEnabled", lastFMEnabled.value);
   store.set("lastfm.scrobblePercent", scrobblePercent.value);
   store.set("integrations.enhancedMediaServiceEnabled", enhancedMediaServiceEnabled.value);
@@ -708,7 +714,7 @@ function stepLastFMAuth() {
             v-model="discordVoiceEnabled"
             type="checkbox"
             name="Stream audio to Discord"
-            description="Plays YouTube Music through a bot you own, in whatever voice channel you are in. The app stays silent while the bot is connected. Create a bot at discord.com/developers/applications, invite it to your server with Connect and Speak, then paste its token and your user ID."
+            description="Plays YouTube Music through a bot you own, in whatever voice channel you are in. The app stays silent while the bot is connected. Create a bot at discord.com/developers/applications, invite it to your server with Connect and Speak, then paste its token and your user ID. If you turn on song requests, invite the bot again so Discord can show the slash commands."
             beta
             :disabled="!safeStorageAvailable"
             disabled-message="This integration cannot be enabled due to safeStorage being unavailable"
@@ -766,6 +772,31 @@ function stepLastFMAuth() {
             <p class="description">
               Enable Developer Mode in Discord under Settings, Advanced. Right-click your username and choose Copy User ID. The bot joins the voice channel you are in and moves with you. Set that channel's bitrate to 128 kbps or higher so the music stays clear.
             </p>
+            <YTMDSetting
+              v-model="discordVoiceSongRequestsEnabled"
+              type="checkbox"
+              name="Allow Discord song requests"
+              description="Lets allowed Discord users run /play, /queue, /skip, and /stop. Commands change this app's YouTube Music player. They do not play audio through the Discord bot. Off by default. Re-invite the bot after turning this on."
+              @change="settingsChanged"
+            />
+            <div
+              v-if="discordVoiceSongRequestsEnabled"
+              class="discord-song-requests"
+            >
+              <label>
+                Extra Discord user IDs
+                <textarea
+                  v-model="discordVoiceSongRequestAllowlist"
+                  rows="3"
+                  spellcheck="false"
+                  placeholder="One user ID per line. You are always allowed."
+                  @change="settingsChanged"
+                />
+              </label>
+              <p class="description">
+                You can always use the commands. Add friends by Discord user ID. Guests must be in the same voice channel as the bot. /play and /queue take a YouTube or YouTube Music URL, or a video ID.
+              </p>
+            </div>
             <p
               v-if="!discordVoiceDetail && discordVoiceStatusText(discordVoiceStatus)"
               class="description"
@@ -1317,12 +1348,31 @@ function stepLastFMAuth() {
   gap: 4px;
 }
 
-.discord-voice-config input {
+.discord-voice-config input,
+.discord-song-requests textarea {
   background-color: #212121;
   color: #ffffff;
   border: none;
   border-radius: 4px;
   padding: 8px;
+}
+
+.discord-song-requests {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.discord-song-requests label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.discord-song-requests textarea {
+  resize: vertical;
+  min-height: 72px;
+  font: inherit;
 }
 
 .discord-voice-config .description {
