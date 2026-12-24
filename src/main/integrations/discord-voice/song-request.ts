@@ -14,12 +14,12 @@ export const SONG_REQUEST_RATE_LIMIT_MS = 5_000;
 export const SONG_REQUEST_COMMANDS = [
   {
     name: "play",
-    description: "Play a YouTube or YouTube Music song in this app",
+    description: "Play a song in this app by name, URL, or video ID",
     options: [
       {
         type: 3,
         name: "song",
-        description: "YouTube or YouTube Music URL, or video ID",
+        description: "Song name, YouTube or YouTube Music URL, or video ID",
         required: true,
       },
     ],
@@ -31,7 +31,7 @@ export const SONG_REQUEST_COMMANDS = [
       {
         type: 3,
         name: "song",
-        description: "YouTube or YouTube Music URL, or video ID",
+        description: "Song name, YouTube or YouTube Music URL, or video ID",
         required: true,
       },
     ],
@@ -103,6 +103,105 @@ export function parseYouTubeVideoId(input: string): string | null {
   }
 
   return null;
+}
+
+const SONG_SEARCH_PARAMS = "EgWKAQIIAWoKEAkQBRAKEAMQBA==";
+const VIDEO_ID_IN_SEARCH = /^[A-Za-z0-9_-]{11}$/;
+
+export type SongSearchHit = {
+  videoId: string;
+  title: string | null;
+};
+
+function searchTitle(renderer: Record<string, unknown>): string | null {
+  const columns = renderer.flexColumns;
+  if (!Array.isArray(columns) || columns.length === 0) return null;
+  const column = columns[0] as {
+    musicResponsiveListItemFlexColumnRenderer?: {
+      text?: { runs?: Array<{ text?: string }> };
+    };
+  };
+  const title = column.musicResponsiveListItemFlexColumnRenderer?.text?.runs?.[0]?.text;
+  return title?.trim() ? title.trim() : null;
+}
+
+function searchVideoId(renderer: Record<string, unknown>): string | null {
+  const playlistId = (renderer.playlistItemData as { videoId?: string } | undefined)?.videoId;
+  if (playlistId && VIDEO_ID_IN_SEARCH.test(playlistId)) return playlistId;
+
+  const overlayId = (
+    renderer.overlay as
+      | {
+          musicItemThumbnailOverlayRenderer?: {
+            content?: {
+              musicPlayButtonRenderer?: {
+                playNavigationEndpoint?: { watchEndpoint?: { videoId?: string } };
+              };
+            };
+          };
+        }
+      | undefined
+  )?.musicItemThumbnailOverlayRenderer?.content?.musicPlayButtonRenderer?.playNavigationEndpoint?.watchEndpoint?.videoId;
+  if (overlayId && VIDEO_ID_IN_SEARCH.test(overlayId)) return overlayId;
+
+  const watchId = (renderer.navigationEndpoint as { watchEndpoint?: { videoId?: string } } | undefined)?.watchEndpoint?.videoId;
+  if (watchId && VIDEO_ID_IN_SEARCH.test(watchId)) return watchId;
+  return null;
+}
+
+function collectSongRenderers(value: unknown, found: Record<string, unknown>[]) {
+  if (!value || typeof value !== "object") return;
+  if (Array.isArray(value)) {
+    for (const item of value) collectSongRenderers(item, found);
+    return;
+  }
+  const record = value as Record<string, unknown>;
+  const renderer = record.musicResponsiveListItemRenderer;
+  if (renderer && typeof renderer === "object") {
+    found.push(renderer as Record<string, unknown>);
+  }
+  for (const child of Object.values(record)) collectSongRenderers(child, found);
+}
+
+export function firstSongSearchHit(data: unknown): SongSearchHit | null {
+  const renderers: Record<string, unknown>[] = [];
+  collectSongRenderers(data, renderers);
+  for (const renderer of renderers) {
+    const videoId = searchVideoId(renderer);
+    if (!videoId) continue;
+    return { videoId, title: searchTitle(renderer) };
+  }
+  return null;
+}
+
+export async function searchYouTubeMusicSong(query: string, fetchImpl: typeof fetch = fetch): Promise<SongSearchHit | null> {
+  const trimmed = query.trim();
+  if (!trimmed) return null;
+
+  const response = await fetchImpl("https://music.youtube.com/youtubei/v1/search?prettyPrint=false", {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      origin: "https://music.youtube.com",
+      referer: "https://music.youtube.com/",
+      "x-youtube-client-name": "67"
+    },
+    body: JSON.stringify({
+      context: {
+        client: {
+          clientName: "WEB_REMIX",
+          clientVersion: "1.20241218.01.00",
+          hl: "en",
+          gl: "US"
+        }
+      },
+      query: trimmed,
+      params: SONG_SEARCH_PARAMS
+    }),
+    signal: AbortSignal.timeout(8_000)
+  });
+  if (!response.ok) return null;
+  return firstSongSearchHit(await response.json());
 }
 
 export function parseAllowlist(raw: string): string[] {

@@ -794,7 +794,7 @@ function stepLastFMAuth() {
                 />
               </label>
               <p class="description">
-                You can always use the commands. Add friends by Discord user ID. Guests must be in the same voice channel as the bot. /play and /queue take a YouTube or YouTube Music URL, or a video ID.
+                You can always use the commands. Add friends by Discord user ID. Guests must be in the same voice channel as the bot. /play and /queue take a song name, a YouTube or YouTube Music URL, or a video ID.
               </p>
             </div>
             <p

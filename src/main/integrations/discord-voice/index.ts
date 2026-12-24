@@ -19,7 +19,8 @@ import {
   isSongRequestAllowed,
   isSongRequestCommand,
   parseAllowlist,
-  parseYouTubeVideoId
+  parseYouTubeVideoId,
+  searchYouTubeMusicSong
 } from "./song-request";
 
 const PCM_HIGH_WATER_MARK = 48000 * 2 * 2 * 0.2;
@@ -1058,10 +1059,14 @@ export default class DiscordVoice extends Integration {
       }
 
       const rawSong = interaction.options.getString("song", true);
-      const videoId = parseYouTubeVideoId(rawSong);
+      let videoId = parseYouTubeVideoId(rawSong);
       if (!videoId) {
-        await this.replyEphemeral(interaction, "Paste a YouTube or YouTube Music URL, or an 11-character video ID.");
-        return;
+        const hit = await searchYouTubeMusicSong(rawSong);
+        if (!hit) {
+          await this.replyEphemeral(interaction, `No song found for ${rawSong.trim()}.`);
+          return;
+        }
+        videoId = hit.videoId;
       }
 
       if (interaction.commandName === "queue") {
