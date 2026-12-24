@@ -58,6 +58,7 @@ const continueWhereYouLeftOffPaused = ref<boolean>(playback.continueWhereYouLeft
 const enableSpeakerFill = ref<boolean>(playback.enableSpeakerFill);
 const progressInTaskbar = ref<boolean>(playback.progressInTaskbar);
 const ratioVolume = ref<boolean>(playback.ratioVolume);
+const preferSongPlayback = ref<boolean>(playback.preferSongPlayback !== false);
 
 const companionServerEnabled = ref<boolean>(integrations.companionServerEnabled);
 const companionServerAuthTokens = ref<AuthToken[]>(
@@ -107,6 +108,7 @@ store.onDidAnyChange(async newState => {
   enableSpeakerFill.value = newState.playback.enableSpeakerFill;
   progressInTaskbar.value = newState.playback.progressInTaskbar;
   ratioVolume.value = newState.playback.ratioVolume;
+  preferSongPlayback.value = newState.playback.preferSongPlayback !== false;
 
   companionServerEnabled.value = newState.integrations.companionServerEnabled;
   companionServerAuthTokens.value = safeStorageAvailable.value
@@ -207,6 +209,7 @@ async function settingsChanged() {
   store.set("playback.progressInTaskbar", progressInTaskbar.value);
   store.set("playback.enableSpeakerFill", enableSpeakerFill.value);
   store.set("playback.ratioVolume", ratioVolume.value);
+  store.set("playback.preferSongPlayback", preferSongPlayback.value);
 
   store.set("integrations.companionServerEnabled", companionServerEnabled.value);
   store.set("integrations.companionServerCORSWildcardEnabled", companionServerCORSWildcardEnabled.value);
@@ -528,6 +531,13 @@ function stepLastFMAuth() {
             v-model="ratioVolume"
             type="checkbox"
             name="Ratio volume"
+            @change="settingsChanged"
+          />
+          <YTMDSetting
+            v-model="preferSongPlayback"
+            type="checkbox"
+            name="Play songs instead of videos"
+            description="When a track has both a song and a video, play the song. Tracks that only exist as video still play."
             @change="settingsChanged"
           />
         </div>

@@ -6,6 +6,7 @@ import { createMaterialSymbolsLink, createStyleSheet } from "./setup/styles";
 import { createNavigationMenuArrows } from "./setup/navigation";
 import initRemote from "./setup/remote";
 import { addTimedLyrics, createAdditionalPlayerBarControls, hideChromecastButton, overrideHistoryButtonDisplay } from "./setup/extras";
+import { startPreferSongPlayback } from "./setup/songmode";
 
 protectedapimanager.init();
 ytmhook.init();
@@ -68,6 +69,7 @@ window.addEventListener("load", async () => {
       hideChromecastButton();
       createAdditionalPlayerBarControls(); // Sort of broken as of new YTM player bar (10/03/26)
       addTimedLyrics();
+      startPreferSongPlayback();
 
       setupCompletions |= YTMViewSetupCompletionFlags.Extras;
     }

@@ -29,6 +29,7 @@ export type StoreSchema = {
     enableSpeakerFill: boolean;
     progressInTaskbar: boolean;
     ratioVolume: boolean;
+    preferSongPlayback: boolean;
   };
   integrations: {
     companionServerEnabled: boolean;

@@ -69,7 +69,13 @@ window.addEventListener("message", async event => {
       document.querySelector("ytmusic-app-layout>ytmusic-player-bar #volume-slider")?.classList.add("ytmd-persist-volume-slider");
     }
 
+    const preferSongPlayback = (await store.get("playback")).preferSongPlayback !== false;
+    await webFrame.executeJavaScript(`window.__YTMD_SET_PREFER_SONG__ && window.__YTMD_SET_PREFER_SONG__(${preferSongPlayback})`);
+
     store.onDidAnyChange(newState => {
+      const preferSong = newState.playback.preferSongPlayback !== false;
+      void webFrame.executeJavaScript(`window.__YTMD_SET_PREFER_SONG__ && window.__YTMD_SET_PREFER_SONG__(${preferSong})`);
+
       if (newState.appearance.alwaysShowVolumeSlider) {
         const volumeSlider = document.querySelector("#volume-slider");
         if (volumeSlider && !volumeSlider.classList.contains("ytmd-persist-volume-slider")) {

@@ -46,7 +46,8 @@ export default class ConfigStore extends Service {
           continueWhereYouLeftOffPaused: true,
           enableSpeakerFill: false,
           progressInTaskbar: false,
-          ratioVolume: false
+          ratioVolume: false,
+          preferSongPlayback: true
         },
         integrations: {
           companionServerEnabled: false,
