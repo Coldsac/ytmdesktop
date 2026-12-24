@@ -923,6 +923,25 @@ export default class DiscordVoice extends Integration {
     });
   }
 
+  private waitForPlaybackStart(videoId: string, timeoutMs: number) {
+    const store = this.getService(PlayerStateStore);
+    const started = (state: PlayerState) =>
+      state.videoDetails?.id === videoId && (state.trackState === VideoState.Playing || state.trackState === VideoState.Buffering);
+    if (started(store.getState())) return Promise.resolve(true);
+    return new Promise<boolean>(resolve => {
+      const finish = (playing: boolean) => {
+        clearTimeout(timer);
+        store.off("state-changed", onState);
+        resolve(playing);
+      };
+      const onState = (state: PlayerState) => {
+        if (started(state)) finish(true);
+      };
+      const timer = setTimeout(() => finish(started(store.getState())), timeoutMs);
+      store.on("state-changed", onState);
+    });
+  }
+
   private waitForQueuedTitle(videoId: string, timeoutMs: number) {
     const store = this.getService(PlayerStateStore);
     const queuedTitle = () => {
@@ -1043,7 +1062,11 @@ export default class DiscordVoice extends Integration {
           videoId
         }
       });
+      // Navigate loads the watch page. When the player is idle or paused, YouTube Music
+      // cues the track and does not start it until play is requested.
       const title = await this.waitForTrackTitle(videoId, 8_000);
+      remote.postMessage("execute", "play");
+      await this.waitForPlaybackStart(videoId, 4_000);
       await this.replyEphemeral(interaction, title ? `Playing ${title}.` : `Playing ${videoId}.`);
     } catch (error) {
       log.warn("Discord song request failed", redact(error, null));
